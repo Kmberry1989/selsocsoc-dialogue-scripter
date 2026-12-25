@@ -1,6 +1,5 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
-const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 (async () => {
   const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {}), headless: true, args: ['--no-sandbox'] });
@@ -8,7 +7,10 @@ const path = require('node:path');
     const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     await page.route(/^https?:/, route => route.abort());
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(pathToFileURL(path.resolve(__dirname,'../index.html')).href);
+    // Serve the real entry document in memory on browsers that disable file URLs.
+    const entry = 'http://127.0.0.1/index.html';
+    await page.route(entry, route => route.fulfill({path: path.resolve(__dirname, '../index.html')}));
+    await page.goto(entry);
     const visibleText = (sel)=>page.locator(sel).innerText();
     await page.locator('#previewBtn').click();
     for(let i=0;i<4;i++)await page.locator('#previewNext').click();
