@@ -357,6 +357,8 @@
   function prepareImport(incoming){
     // Do not replace the active draft unless the incoming structure is editable.
     if(!incoming||!Array.isArray(incoming.scenes)||!incoming.scenes.length)throw new Error('No scenes');
+    if(incoming.version!==undefined&&incoming.version!==1&&incoming.version!=="1")throw new Error("Unsupported dialogue version (expected 1)");
+    incoming.version=1;
     var ids=new Set();
     incoming.scenes.forEach(function(s){
       if(!s||typeof s.id!=='string'||!s.id.trim()||ids.has(s.id)||s.id.indexOf(':')>=0||s.id in Object.prototype)throw new Error('Duplicate or invalid scene ID');

@@ -50,3 +50,5 @@ assert.equal(prepared.extra,'retain');
 assert.equal(prepared.scenes[0].nodes[0].customField.foo,1);
 assert.equal(prepared.scenes[0].nodes[0].line,'Hello :)');
 console.log('PASS: graph validation, actual preview handlers, history, branch termination, malformed-ID import rejection, preserving authored data, unreachable and cycle warnings');
+for(const version of [undefined,1,'1'])assert.equal(sandbox.prepareImport({version,scenes:[structuredClone(scene)]}).version,1);
+for(const version of [0,2,null,'future'])assert.throws(()=>sandbox.prepareImport({version,scenes:[structuredClone(scene)]}),/Unsupported dialogue version/);
