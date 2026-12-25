@@ -53,6 +53,7 @@
     @media(max-width:1000px){.workspace{grid-template-columns:240px minmax(400px,1fr) 300px}.statusbar{left:240px;right:300px}.save-hint{display:none}.toolbar .btn .label{display:none}}
     @media(max-width:760px){body{overflow:auto}.app{height:auto;min-height:100dvh;display:block}.toolbar{position:sticky;top:0;z-index:10;padding:9px 10px}.project-mark{display:none}.mobile-scene{display:block;position:sticky;top:57px;z-index:9}.workspace{display:block}.library{display:none}.editor-inner{padding:14px 12px 80px}.scene-form{border-radius:10px;box-shadow:none;padding:13px}.scene-form-top,.scene-form-grid{grid-template-columns:1fr}.title-input{font-size:20px}.inspector{border-top:1px solid var(--line);display:block}.inspector .scroll{height:auto;overflow:visible}.inspector-body{padding-bottom:80px}.statusbar{left:0;right:0;padding:7px 12px}.preview-stage{padding:10px;min-height:340px}.game-window{aspect-ratio:9/14}.dialogue-box{padding:18px 13px 12px}.preview-line{font-size:16px}.toast{bottom:48px;left:12px;right:12px;text-align:center}.btn{padding:8px 10px}}
     @media(max-width:420px){.toolbar{gap:6px}.toolbar .btn{min-width:38px}.toolbar .btn.primary .label{display:none}.inline-fields{grid-template-columns:1fr}.scene-form-grid{gap:9px}}
+    .branch-note{margin:0;padding:8px 16px 12px;color:var(--muted);font-size:12px}.branch-checks{padding:15px;overflow:auto;max-height:65vh}.branch-checks ul{padding-left:20px}.branch-checks li{margin:8px 0;overflow-wrap:anywhere}.branch-checks h3{margin:12px 0 4px}.statusbar button{border:0;padding:1px 4px;font-size:inherit}.preview-controls{gap:5px;flex-wrap:wrap}.preview-choice:disabled{opacity:.5;cursor:not-allowed}
     @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
   </style>
 </head>
@@ -108,15 +109,19 @@
       </div>
     </aside>
   </main>
-  <div class="statusbar"><span id="statusText">Ready</span><span id="countText"></span></div>
+  <div class="statusbar"><button class="btn small ghost" id="statusText" title="See export checks">Ready</button><span id="countText"></span></div>
 </div>
 
 <div class="modal-backdrop" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
   <div class="modal">
     <div class="modal-head"><h2 id="previewTitle">Scene preview</h2><button class="btn icon ghost" data-close="previewModal" aria-label="Close preview">×</button></div>
     <div class="preview-stage"><div class="game-window"><div class="dialogue-box"><img class="preview-portrait" id="previewPortrait" alt="" hidden><span class="preview-speaker" id="previewSpeaker"></span><div class="preview-line" id="previewLine"></div><div class="preview-direction" id="previewDirection"></div><div class="preview-choices" id="previewChoices"></div></div></div></div>
-    <div class="preview-controls"><button class="btn small" id="previewBack">← Previous</button><span class="count" id="previewProgress"></span><button class="btn small primary" id="previewNext">Next →</button></div>
+    <div class="preview-controls"><button class="btn small" id="previewBack">← Previous</button><span class="count" id="previewProgress" aria-live="polite"></span><button class="btn small" id="previewRestart">Restart</button><button class="btn small primary" id="previewNext">Next →</button></div>
+    <p id="previewNote" class="branch-note" aria-live="polite"></p>
   </div>
+</div>
+<div class="modal-backdrop" id="checksModal" role="dialog" aria-modal="true" aria-labelledby="checksTitle">
+ <div class="modal"><div class="modal-head"><h2 id="checksTitle">Dialogue export checks</h2><button class="btn icon ghost" data-close="checksModal" aria-label="Close checks">×</button></div><div id="validationList" class="branch-checks"></div></div>
 </div>
 <div class="modal-backdrop" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
   <div class="modal confirm-modal"><h2 id="confirmTitle">Remove this beat?</h2><p id="confirmText">Branches pointing here will need a new destination.</p><div class="confirm-actions"><button class="btn" data-close="confirmModal">Cancel</button><button class="btn danger" id="confirmDeleteBtn">Remove</button></div></div>
@@ -127,10 +132,10 @@
 (function(){
   'use strict';
   var characters=['Gideon','Mayor Mayor','Lyla Lens','Chip Chance','Barnaby Bargain','Pip Parade','Agnes Alley','Dottie Daly','Peggy Plank','Mr. Buck Coinsworth','Fern Bramble','Stanley Stamp','Bobby Gill','Player','System'];
-  var npcFaces={};
+  var npcFaces=Object.create(null), manifestNames=[];
   function faceUrlFor(name){return npcFaces[name]||null}
   function faceAvatar(name){var u=faceUrlFor(name);return u?'<img src="'+esc(u)+'" alt="'+esc(name)+'">':esc(initials(name))}
-  fetch('https://raw.githubusercontent.com/Kmberry1989/selsocsoc/main/assets/npc/manifest.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('npc manifest '+r.status);return r.json()}).then(function(m){var base=m.assetBase||'https://raw.githubusercontent.com/Kmberry1989/selsocsoc/main/';(m.characters||[]).forEach(function(c){if(c.faceUrl)npcFaces[c.name]=base+c.faceUrl});renderTimeline();}).catch(function(e){console.warn('NPC portraits unavailable',e)});
+  fetch('https://raw.githubusercontent.com/Kmberry1989/selsocsoc/main/assets/npc/manifest.json',{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('npc manifest '+r.status);return r.json()}).then(function(m){var base=m.assetBase||'https://raw.githubusercontent.com/Kmberry1989/selsocsoc/main/';(m.characters||[]).forEach(function(c){if(!c||typeof c.name!=='string'||!c.name.trim())return;manifestNames.push(c.name);if(c.faceUrl)npcFaces[c.name]=base+c.faceUrl});renderTimeline();var input=$('nodeSpeaker'),n=currentNode();if(input&&n)input.innerHTML=optionList(speakerOptions(data,n.speaker),n.speaker);}).catch(function(e){console.warn('NPC portraits unavailable',e)});
   var emotions=['calm','bright','curious','proud','playful','surprised','concerned','warm','excited','sheepish','determined','tender'];
   // Emoticon signals (user-directed 2026-10-28): typing one of these in a
   // line sets the beat's mouth expression (the game's mouth states:
@@ -245,7 +250,7 @@
   ]};
 
   var data=JSON.parse(JSON.stringify(initialData));
-  var selectedSceneId=data.scenes[0].id, selectedNodeId=data.scenes[0].nodes[0].id, activeFilter='All', searchTerm='', previewNodeId='', deleteMode='node';
+  var selectedSceneId=data.scenes[0].id, selectedNodeId=data.scenes[0].nodes[0].id, activeFilter='All', searchTerm='', previewNodeId='', previewHistory=[], previewEnded=false, deleteMode='node';
   var $=function(id){return document.getElementById(id)};
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function currentScene(){return data.scenes.find(function(s){return s.id===selectedSceneId})||data.scenes[0]}
@@ -260,12 +265,13 @@
   function selectScene(id){selectedSceneId=id;var s=currentScene();selectedNodeId=s.nodes[0]?s.nodes[0].id:'';renderAll()}
   function renderSceneForm(){var s=currentScene();if(!s)return;$('sceneTitle').value=s.title;$('sceneCategory').value=s.category;$('sceneLocation').value=s.location;$('sceneTrigger').value=s.trigger;$('sceneSummary').value=s.summary}
   function renderTimeline(){var s=currentScene();$('timeline').innerHTML=s.nodes.map(function(n){return '<button class="node '+(n.id===selectedNodeId?'active':'')+'" data-id="'+esc(n.id)+'"><span class="avatar">'+faceAvatar(n.speaker)+'</span><span class="node-main"><span class="speaker">'+esc(n.speaker)+(n.choices&&n.choices.length?'<span class="choice-mark">◆</span>':'')+'</span><span class="line-preview">'+esc(n.line||'Empty line')+'</span></span><span class="node-id">'+esc(n.id)+'</span></button>'}).join('');Array.from($('timeline').querySelectorAll('.node')).forEach(function(b){b.onclick=function(){selectedNodeId=b.dataset.id;renderTimeline();renderInspector()}})}
-  function optionList(values,current){return values.map(function(v){return '<option '+(v===current?'selected':'')+'>'+esc(v)+'</option>'}).join('')}
-  function nodeTargets(scene,current){return '<option value="">End scene</option>'+scene.nodes.map(function(n){return '<option value="'+esc(n.id)+'" '+(n.id===current?'selected':'')+'>'+esc(n.id)+'</option>'}).join('')}
+  function speakerOptions(pack,current){return Array.from(new Set(characters.concat(manifestNames,Array.isArray(pack.characters)?pack.characters:[],[current]).filter(function(v){return typeof v==='string'&&v.trim()})))}
+  function optionList(values,current){if(current!=null&&values.indexOf(current)<0)values=values.concat([current]);return values.map(function(v){return '<option '+(v===current?'selected':'')+'>'+esc(v)+'</option>'}).join('')}
+  function nodeTargets(scene,current){return '<option value="">End scene</option>'+(current&&!scene.nodes.some(function(n){return n.id===current})?'<option selected value="'+esc(current)+'">Missing: '+esc(current)+'</option>':'')+scene.nodes.map(function(n){return '<option value="'+esc(n.id)+'" '+(n.id===current?'selected':'')+'>'+esc(n.id)+'</option>'}).join('')}
   function renderInspector(){var n=currentNode(),s=currentScene();if(!n){$('inspectorBody').innerHTML='<div class="empty-note">Add a beat to begin writing.</div>';$('deleteNodeBtn').disabled=true;return}$('deleteNodeBtn').disabled=false;$('inspectorBody').innerHTML=
     '<div class="inspector-actions"><button class="btn small" id="moveUpBtn">↑ Move</button><button class="btn small" id="moveDownBtn">↓ Move</button><button class="btn small" id="duplicateNodeBtn">Duplicate</button></div>'+
     '<div class="field"><label for="nodeId">Beat ID</label><input id="nodeId" value="'+esc(n.id)+'"><div class="hint">Used by branches and game triggers.</div></div>'+
-    '<div class="field"><label for="nodeSpeaker">Speaker</label><select id="nodeSpeaker">'+optionList(characters,n.speaker)+'</select></div>'+
+    '<div class="field"><label for="nodeSpeaker">Speaker</label><select id="nodeSpeaker">'+optionList(speakerOptions(data,n.speaker),n.speaker)+'</select></div>'+
     '<div class="field line-field"><label for="nodeLine">Dialogue</label><textarea id="nodeLine">'+esc(n.line)+'</textarea><div class="hint" id="emoticonHint"></div></div>'+
     '<div class="inline-fields"><div class="field"><label for="nodeEmotion">Expression</label><select id="nodeEmotion">'+optionList(emotions,n.emotion)+'</select></div><div class="field"><label for="nodeMouth">Mouth</label><select id="nodeMouth">'+optionList(mouthStates,n.mouth||'')+'</select></div><div class="field"><label for="nodeAdvance">Advance</label><select id="nodeAdvance">'+optionList(['tap','auto','choice'],n.advance)+'</select></div></div>'+
     '<div class="field"><label for="nodeAnimation">Performance cue</label><input id="nodeAnimation" value="'+esc(n.animation)+'"></div>'+
@@ -275,7 +281,7 @@
     '<div class="choices-box"><div class="choices-head"><span class="legend">Player choices</span><button class="btn small" id="addChoiceBtn">＋ Choice</button></div><div id="choicesList">'+renderChoices(n,s)+'</div></div>';
     function set(key,value,rerender){n[key]=value;markChanged();if(rerender){renderTimeline();renderInspector()}}
     $('nodeId').onchange=function(){var next=slugify(this.value),old=n.id;if(!next||s.nodes.some(function(x){return x!==n&&x.id===next})){this.value=old;toast('Beat IDs must be unique in this scene.');return}n.id=next;s.nodes.forEach(function(x){if(x.next===old)x.next=next;(x.choices||[]).forEach(function(c){if(c.next===old)c.next=next})});selectedNodeId=next;markChanged();renderTimeline();renderInspector()};
-    $('nodeSpeaker').onchange=function(){set('speaker',this.value,true)};function refreshEmoticonHint(){var f=emoticonMouth(n.line);var h=$('emoticonHint');if(h)h.textContent=f?('Expression signal: '+f[0]+' → '+f[1]+' mouth'):'Tip: type :) :D :P ;) :O :( :| :/ XD in a line to signal its mouth expression.'}
+    $('nodeSpeaker').onchange=function(){if(!Array.isArray(data.characters))data.characters=characters.slice();if(data.characters.indexOf(this.value)<0)data.characters.push(this.value);set('speaker',this.value,true)};function refreshEmoticonHint(){var f=emoticonMouth(n.line);var h=$('emoticonHint');if(h)h.textContent=f?('Expression signal: '+f[0]+' → '+f[1]+' mouth'):'Tip: type :) :D :P ;) :O :( :| :/ XD in a line to signal its mouth expression.'}
     $('nodeLine').oninput=function(){set('line',this.value,false);var f=emoticonMouth(this.value);if(f){n.mouth=f[1];var m=$('nodeMouth');if(m)m.value=f[1]}refreshEmoticonHint();renderTimeline()};$('nodeMouth').onchange=function(){set('mouth',this.value,false)};refreshEmoticonHint();$('nodeEmotion').onchange=function(){set('emotion',this.value,false)};$('nodeAdvance').onchange=function(){set('advance',this.value,true)};$('nodeAnimation').oninput=function(){set('animation',this.value,false)};$('nodeAudio').oninput=function(){set('audioCue',this.value,false)};$('nodeCondition').oninput=function(){set('condition',this.value,false)};$('nodeNext').onchange=function(){set('next',this.value,false)};
     $('moveUpBtn').onclick=function(){moveNode(-1)};$('moveDownBtn').onclick=function(){moveNode(1)};$('duplicateNodeBtn').onclick=duplicateNode;$('addChoiceBtn').onclick=addChoice;bindChoiceEvents();
   }
@@ -287,23 +293,127 @@
   function addNode(){var s=currentScene(),base=slugify(s.id+'-'+String(s.nodes.length+1).padStart(2,'0')),id=uniqueNodeId(s,base),last=s.nodes[s.nodes.length-1];var n={id:id,speaker:'Gideon',line:'Write the next line…',emotion:'calm',mouth:'',animation:'idle_talk',condition:'',advance:'tap',audioCue:'',next:'',choices:[]};if(last&&!last.next&&!last.choices.length)last.next=id;s.nodes.push(n);selectedNodeId=id;markChanged();renderAll();setTimeout(function(){var el=$('nodeLine');if(el){el.focus();el.select()}},0)}
   function addScene(){var id=uniqueSceneId('new-scene'),s={id:id,title:'Untitled situation',category:'Daily life',location:'Cyclical City',trigger:'',summary:'',nodes:[{id:id+'-01',speaker:'Gideon',line:'Start the conversation here…',emotion:'calm',mouth:'',animation:'idle_talk',condition:'',advance:'tap',audioCue:'',next:'',choices:[]}]};data.scenes.unshift(s);selectedSceneId=id;selectedNodeId=s.nodes[0].id;activeFilter='All';markChanged();renderAll();setTimeout(function(){$('sceneTitle').focus();$('sceneTitle').select()},0)}
   function duplicateScene(){var src=currentScene(),copy=JSON.parse(JSON.stringify(src)),oldPrefix=src.id,newId=uniqueSceneId(src.id+'-copy'),map={};copy.id=newId;copy.title=src.title+' — alternate';copy.nodes.forEach(function(n,i){var old=n.id;n.id=uniqueNodeId(copy,newId+'-'+String(i+1).padStart(2,'0'));map[old]=n.id});copy.nodes.forEach(function(n){if(map[n.next])n.next=map[n.next];n.choices.forEach(function(c){if(map[c.next])c.next=map[c.next]})});data.scenes.splice(data.scenes.indexOf(src)+1,0,copy);selectedSceneId=copy.id;selectedNodeId=copy.nodes[0].id;markChanged();renderAll()}
-  function validate(){var issues=[];data.scenes.forEach(function(s){var ids={};s.nodes.forEach(function(n){if(!n.id||ids[n.id])issues.push(s.title+': duplicate or empty beat ID');ids[n.id]=1;if(!n.line.trim())issues.push(s.title+': empty line in '+n.id)});s.nodes.forEach(function(n){if(n.next&&!ids[n.next])issues.push(s.title+': missing destination '+n.next);(n.choices||[]).forEach(function(c){if(c.next&&!ids[c.next])issues.push(s.title+': missing choice destination '+c.next)})})});return issues}
+  // Game player uses explicit next/choices, not array order. Keep authored
+  // fields intact; validate structure and graph without rewriting destinations.
+  function inspectPack(pack){
+    var errors=[],warnings=[];
+    function record(v){return v&&typeof v==='object'&&!Array.isArray(v)}
+    function identifier(v){return typeof v==='string'&&v.trim().length>0&&!(v in Object.prototype)}
+    if(!record(pack)||!Array.isArray(pack.scenes)||!pack.scenes.length)return {errors:['A pack needs at least one scene.'],warnings:[]};
+    var sceneIds=new Set();
+    pack.scenes.forEach(function(s,si){
+      var name=record(s)?(s.title||s.id||('Scene '+(si+1))):'Scene '+(si+1);
+      if(!record(s)){errors.push(name+': must be an object');return}
+      if(!identifier(s.id)||sceneIds.has(s.id)||s.id.indexOf(':')>=0)errors.push(name+': duplicate or invalid scene ID '+String(s.id));
+      sceneIds.add(s.id);
+      if(!Array.isArray(s.nodes)||!s.nodes.length){errors.push(name+': no conversation beats');return}
+      var nodes=new Map(),edges=new Map(),terminal=new Set();
+      s.nodes.forEach(function(n,i){
+        if(!record(n)){errors.push(name+': beat '+(i+1)+' must be an object');return}
+        if(!identifier(n.id)||nodes.has(n.id))errors.push(name+': duplicate or invalid beat ID '+String(n.id));else nodes.set(n.id,n);
+        if(typeof n.speaker!=='string'||!n.speaker.trim())errors.push(name+' / '+n.id+': missing speaker');
+        if(typeof n.line!=='string'||!n.line.trim())errors.push(name+' / '+n.id+': empty or invalid line');
+        if(n.next!=null&&typeof n.next!=='string')errors.push(name+' / '+n.id+': next must be a string');
+        if(n.choices!=null&&!Array.isArray(n.choices))errors.push(name+' / '+n.id+': choices must be an array');
+        if(n.advance!=null&&['tap','choice','auto'].indexOf(n.advance)<0)errors.push(name+' / '+n.id+': unknown advance mode');
+      });
+      nodes.forEach(function(n,id){
+        var links=[],choices=Array.isArray(n.choices)?n.choices:[];
+        function link(target,label,active){
+          if(target==null||target===''){if(active)terminal.add(id);return}
+          if(typeof target!=='string'||!nodes.has(target)){errors.push(name+' / '+id+': missing '+label+' destination '+String(target));return}
+          if(active)links.push(target);
+        }
+        link(n.next,'next',!choices.length);
+        choices.forEach(function(c,i){
+          if(!record(c)){errors.push(name+' / '+id+': choice '+(i+1)+' must be an object');return}
+          if(typeof c.label!=='string'||!c.label.trim())errors.push(name+' / '+id+': empty choice '+(i+1)+' label');
+          link(c.next,'choice '+(i+1),true);
+        });
+        edges.set(id,links);
+      });
+      var first=s.nodes[0]&&s.nodes[0].id,reachable=new Set(),queue=[first];
+      while(queue.length){var id=queue.pop();if(reachable.has(id)||!nodes.has(id))continue;reachable.add(id);(edges.get(id)||[]).forEach(function(next){queue.push(next)})}
+      var orphan=Array.from(nodes.keys()).filter(function(id){return !reachable.has(id)});
+      if(orphan.length)warnings.push(name+': unreachable beats: '+orphan.join(', '));
+      var endings=new Set(terminal),changed=true;
+      while(changed){changed=false;edges.forEach(function(links,id){if(!endings.has(id)&&links.some(function(next){return endings.has(next)})){endings.add(id);changed=true}})}
+      var trapped=Array.from(reachable).filter(function(id){return !endings.has(id)});
+      if(trapped.length)warnings.push(name+': no route to an ending from '+trapped.join(', '));
+    });
+    return {errors:errors,warnings:warnings};
+  }
+  function validate(){return inspectPack(data).errors}
+  function showChecks(){
+    var checks=inspectPack(data);
+    function list(title,items){return items.length?'<h3>'+title+'</h3><ul>'+items.map(function(x){return '<li>'+esc(x)+'</li>'}).join('')+'</ul>':''}
+    $('validationList').innerHTML='<p>Checks use the game player’s explicit branches. Conditions are not evaluated by the game yet.</p>'+(!checks.errors.length?'<p class="status-good">Ready to export.</p>':'')+list('Fix before export',checks.errors)+list('Review (export allowed)',checks.warnings);
+    openModal('checksModal');
+  }
   function markChanged(){data.exportedAt=null;updateStatus()}
-  function updateStatus(){var issues=validate(),beats=data.scenes.reduce(function(a,s){return a+s.nodes.length},0);$('statusText').textContent=issues.length?issues.length+' issue'+(issues.length===1?'':'s')+' to fix':'All branches valid';$('statusText').className=issues.length?'status-bad':'status-good';$('countText').textContent=data.scenes.length+' scenes · '+beats+' beats'}
+  function updateStatus(){var checks=inspectPack(data),issues=checks.errors,beats=data.scenes.reduce(function(a,s){return a+s.nodes.length},0);$('statusText').textContent=issues.length?issues.length+' error'+(issues.length===1?'':'s')+' · View checks':checks.warnings.length?checks.warnings.length+' warning'+(checks.warnings.length===1?'':'s')+' · View checks':'All branches valid · View checks';$('statusText').className='btn small ghost '+(issues.length?'status-bad':'status-good');$('countText').textContent=data.scenes.length+' scenes · '+beats+' beats'}
   function renderAll(){renderFilters();renderSceneList();renderSceneForm();renderTimeline();renderInspector();updateStatus()}
-  function download(){var issues=validate();if(issues.length){toast('Fix broken branches before downloading.');return}var out=JSON.parse(JSON.stringify(data));out.exportedAt=new Date().toISOString();var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='selfie-social-society-dialogue.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1000);data.exportedAt=out.exportedAt;toast('Dialogue JSON downloaded.')}
-  function importFile(file){var r=new FileReader();r.onload=function(){try{var incoming=JSON.parse(r.result);if(!incoming||!Array.isArray(incoming.scenes)||!incoming.scenes.length)throw new Error('No scenes');incoming.scenes.forEach(function(s){if(!Array.isArray(s.nodes))throw new Error('Invalid nodes');s.nodes.forEach(function(n){n.choices=Array.isArray(n.choices)?n.choices:[];if(!n.mouth){var f=emoticonMouth(n.line);if(f)n.mouth=f[1]}})});data=incoming;data.characters=Array.isArray(data.characters)?data.characters:characters;selectedSceneId=data.scenes[0].id;selectedNodeId=data.scenes[0].nodes[0]?data.scenes[0].nodes[0].id:'';activeFilter='All';renderAll();toast('Imported '+data.scenes.length+' scenes.')}catch(e){toast('That file is not a valid dialogue bundle.')}};r.readAsText(file)}
+  function download(){var issues=validate();if(issues.length){showChecks();return}var out=JSON.parse(JSON.stringify(data));out.exportedAt=new Date().toISOString();var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='selfie-social-society-dialogue.json';document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(url)},1000);data.exportedAt=out.exportedAt;toast('Dialogue JSON downloaded.')}
+  function prepareImport(incoming){
+    // Do not replace the active draft unless the incoming structure is editable.
+    if(!incoming||!Array.isArray(incoming.scenes)||!incoming.scenes.length)throw new Error('No scenes');
+    var ids=new Set();
+    incoming.scenes.forEach(function(s){
+      if(!s||typeof s.id!=='string'||!s.id.trim()||ids.has(s.id)||s.id.indexOf(':')>=0||s.id in Object.prototype)throw new Error('Duplicate or invalid scene ID');
+      ids.add(s.id);
+      if(!Array.isArray(s.nodes))throw new Error('Invalid nodes');
+      var beatIds=new Set();
+      s.nodes.forEach(function(n){
+        if(!n||typeof n.id!=='string'||!n.id.trim()||beatIds.has(n.id)||n.id in Object.prototype)throw new Error('Duplicate or invalid beat ID in '+s.id);
+        beatIds.add(n.id);
+        if(typeof n.line!=='string'||typeof n.speaker!=='string'||(n.next!=null&&typeof n.next!=='string')||(n.choices!=null&&!Array.isArray(n.choices)))throw new Error('Invalid beat '+n.id);
+        if(n.choices&&n.choices.some(function(c){return !c||typeof c.label!=='string'||(c.next!=null&&typeof c.next!=='string')}))throw new Error('Invalid choices in '+n.id);
+        n.choices=n.choices||[];
+        if(!n.mouth){var f=emoticonMouth(n.line);if(f)n.mouth=f[1]}
+      });
+    });
+    return incoming;
+  }
+  function importFile(file){var r=new FileReader();r.onload=function(){try{var incoming=prepareImport(JSON.parse(r.result));data=incoming;data.characters=Array.isArray(data.characters)?data.characters:characters;selectedSceneId=data.scenes[0].id;selectedNodeId=data.scenes[0].nodes[0]?data.scenes[0].nodes[0].id:'';activeFilter='All';renderAll();toast('Imported '+data.scenes.length+' scenes.')}catch(e){toast('Import rejected: '+e.message+'. Current draft kept.')}};r.readAsText(file)}
   function openModal(id){$(id).classList.add('open')}
   function closeModal(id){$(id).classList.remove('open')}
-  function openPreview(){var s=currentScene();if(!s.nodes.length){toast('Add a beat before previewing.');return}previewNodeId=s.nodes[0].id;renderPreview();openModal('previewModal')}
-  function renderPreview(){var s=currentScene(),n=s.nodes.find(function(x){return x.id===previewNodeId})||s.nodes[0],i=s.nodes.indexOf(n);previewNodeId=n.id;$('previewTitle').textContent=s.title;$('previewSpeaker').textContent=n.speaker;var pp=$('previewPortrait'),pu=faceUrlFor(n.speaker);if(pu){pp.src=pu;pp.hidden=false}else{pp.removeAttribute('src');pp.hidden=true}$('previewLine').textContent=n.line;$('previewDirection').textContent=[n.emotion,n.mouth,n.animation,n.audioCue].filter(Boolean).join('  ·  ');$('previewChoices').innerHTML=(n.choices||[]).map(function(c){return '<button class="preview-choice" data-next="'+esc(c.next)+'">'+esc(c.label)+'</button>'}).join('');$('previewProgress').textContent=(i+1)+' / '+s.nodes.length;$('previewBack').disabled=i===0;$('previewNext').disabled=!n.next&&i===s.nodes.length-1;$('previewNext').textContent=n.next?'Next →':(i===s.nodes.length-1?'End':'Next →');Array.from($('previewChoices').querySelectorAll('button')).forEach(function(b){b.onclick=function(){if(b.dataset.next){previewNodeId=b.dataset.next;renderPreview()}}})}
-  function previewStep(dir){var s=currentScene(),n=s.nodes.find(function(x){return x.id===previewNodeId}),i=s.nodes.indexOf(n);if(dir>0&&n.next){previewNodeId=n.next}else{var target=s.nodes[i+dir];if(target)previewNodeId=target.id}renderPreview()}
+  function openPreview(){var s=currentScene();if(!s.nodes.length){toast('Add a beat before previewing.');return}previewNodeId=s.nodes[0].id;previewHistory=[];previewEnded=false;renderPreview();openModal('previewModal')}
+  function renderPreview(){
+    var s=currentScene(),n=s.nodes.find(function(x){return x.id===previewNodeId}),i=s.nodes.indexOf(n);
+    $('previewTitle').textContent=s.title;
+    $('previewBack').disabled=!previewHistory.length;
+    if(!n||previewEnded){
+      $('previewSpeaker').textContent=previewEnded?'Scene complete':'Broken branch';
+      $('previewPortrait').hidden=true;$('previewLine').textContent=previewEnded?'The conversation ends here.':'Missing beat: '+previewNodeId;
+      $('previewDirection').textContent='';$('previewChoices').innerHTML='';$('previewProgress').textContent='End';$('previewNext').disabled=true;$('previewNote').textContent='Go back through the path you actually took, or restart.';return
+    }
+    var pp=$('previewPortrait'),pu=faceUrlFor(n.speaker);if(pu){pp.src=pu;pp.hidden=false}else{pp.removeAttribute('src');pp.hidden=true}
+    $('previewSpeaker').textContent=n.speaker;
+    var emo=emoticonMap.find(function(x){return n.line.indexOf(x[0])>=0});
+    $('previewLine').textContent=emo?n.line.split(emo[0]).join('').replace(/\s{2,}/g,' ').trim():n.line;
+    $('previewDirection').textContent=[n.emotion,n.mouth||(emo&&emo[1]),n.animation,n.audioCue].filter(Boolean).join('  ·  ');
+    var choices=n.choices||[];
+    $('previewChoices').innerHTML=choices.map(function(c){return '<button class="preview-choice" data-next="'+esc(c.next)+'">'+esc(c.label)+(c.next&&!s.nodes.some(function(x){return x.id===c.next})?' (missing: '+esc(c.next)+')':'')+'</button>'}).join('');
+    $('previewProgress').textContent=(i+1)+' / '+s.nodes.length+' · '+(previewHistory.length+1)+' visited';
+    $('previewNext').disabled=!!choices.length;
+    $('previewNext').textContent=choices.length?'Choose a reply':n.next?'Next →':'Done';
+    $('previewNote').textContent=previewHistory.length>=200?'The game stops after its step limit.':(choices.length?'Choices override the default next beat in the game.':n.advance==='auto'&&n.next?'The game advances automatically after 2.8 seconds; preview uses manual Next.':'Follow the explicit branch; the game does not fall through to the next row.')+(n.condition||choices.some(function(c){return c.condition})?' Conditions are authored but not evaluated yet.':'');
+    Array.from($('previewChoices').querySelectorAll('button')).forEach(function(b){b.onclick=function(){previewFollow(b.dataset.next)}});
+  }
+  function previewFollow(target){
+    if(previewHistory.length>=200){toast('Game step limit reached. Restart or go back.');return}
+    previewHistory.push(previewNodeId);previewEnded=!target;if(target)previewNodeId=target;renderPreview()
+  }
+  function previewStep(dir){
+    if(dir<0){if(previewHistory.length){previewNodeId=previewHistory.pop();previewEnded=false;renderPreview()}return}
+    var n=currentScene().nodes.find(function(x){return x.id===previewNodeId});if(n&&!previewEnded&&!(n.choices||[]).length)previewFollow(n.next)
+  }
   function toast(msg){var t=$('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(function(){t.classList.remove('show')},2400)}
   function requestDeleteNode(){var n=currentNode();if(!n)return;deleteMode='node';$('confirmTitle').textContent='Remove this beat?';$('confirmText').textContent='“'+n.line.slice(0,80)+(n.line.length>80?'…':'')+'” Branches pointing here will be cleared.';openModal('confirmModal')}
   function deleteNode(){var s=currentScene(),n=currentNode(),i=s.nodes.indexOf(n);s.nodes.forEach(function(x){if(x.next===n.id)x.next='';x.choices=(x.choices||[]).filter(function(c){return c.next!==n.id})});s.nodes.splice(i,1);selectedNodeId=s.nodes[Math.min(i,s.nodes.length-1)]?s.nodes[Math.min(i,s.nodes.length-1)].id:'';closeModal('confirmModal');markChanged();renderAll();toast('Beat removed.')}
   bindInput('sceneTitle','title',function(){renderSceneList()});bindInput('sceneLocation','location',renderSceneList);bindInput('sceneTrigger','trigger');bindInput('sceneSummary','summary');$('sceneCategory').onchange=function(){currentScene().category=this.value;markChanged();activeFilter='All';renderFilters();renderSceneList()};
-  $('sceneSearch').oninput=function(){searchTerm=this.value;renderSceneList()};$('mobileSceneSelect').onchange=function(){selectScene(this.value)};$('newSceneBtn').onclick=addScene;$('duplicateSceneBtn').onclick=duplicateScene;$('addNodeBtn').onclick=addNode;$('deleteNodeBtn').onclick=requestDeleteNode;$('confirmDeleteBtn').onclick=deleteNode;$('downloadBtn').onclick=download;$('importBtn').onclick=function(){$('fileInput').click()};$('fileInput').onchange=function(){if(this.files[0])importFile(this.files[0]);this.value=''};$('previewBtn').onclick=openPreview;$('previewBack').onclick=function(){previewStep(-1)};$('previewNext').onclick=function(){previewStep(1)};
-  Array.from(document.querySelectorAll('[data-close]')).forEach(function(b){b.onclick=function(){closeModal(b.dataset.close)}});Array.from(document.querySelectorAll('.modal-backdrop')).forEach(function(m){m.onclick=function(e){if(e.target===m)closeModal(m.id)}});document.addEventListener('keydown',function(e){if(e.key==='Escape'){closeModal('previewModal');closeModal('confirmModal')}});
+  $('sceneSearch').oninput=function(){searchTerm=this.value;renderSceneList()};$('mobileSceneSelect').onchange=function(){selectScene(this.value)};$('newSceneBtn').onclick=addScene;$('duplicateSceneBtn').onclick=duplicateScene;$('addNodeBtn').onclick=addNode;$('deleteNodeBtn').onclick=requestDeleteNode;$('confirmDeleteBtn').onclick=deleteNode;$('downloadBtn').onclick=download;$('importBtn').onclick=function(){$('fileInput').click()};$('fileInput').onchange=function(){if(this.files[0])importFile(this.files[0]);this.value=''};$('previewBtn').onclick=openPreview;$('previewBack').onclick=function(){previewStep(-1)};$('previewNext').onclick=function(){previewStep(1)};$('previewRestart').onclick=openPreview;$('statusText').onclick=showChecks;
+  Array.from(document.querySelectorAll('[data-close]')).forEach(function(b){b.onclick=function(){closeModal(b.dataset.close)}});Array.from(document.querySelectorAll('.modal-backdrop')).forEach(function(m){m.onclick=function(e){if(e.target===m)closeModal(m.id)}});document.addEventListener('keydown',function(e){if(e.key==='Escape'){closeModal('previewModal');closeModal('confirmModal');closeModal('checksModal')}});
   renderAll();
 })();
 </script>
